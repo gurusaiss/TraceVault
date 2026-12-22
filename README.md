@@ -1,8 +1,10 @@
-# EngDoc IQ — AI-Powered Engineering Document Intelligence & Retrieval Platform
+# TraceVault — AI-Powered Engineering Document Intelligence & Retrieval Platform
 
+> **Repository:** https://github.com/gurusaiss/TraceVault  
+> **Live Demo (Render):** https://tracevault.onrender.com  
 > **Core Principle:** *"Every technical answer must be traceable to evidence in the original engineering documentation. When evidence is unavailable, the system must say so rather than invent an answer."*
 
-EngDoc IQ is a production-oriented, full-stack Engineering Document Intelligence & Hybrid RAG platform designed for heterogeneous engineering collections (PDF reports, scanned specs, Word documents, Excel calculation workbooks with formulas, PowerPoint decks, and P&ID/PFD drawings).
+TraceVault is a production-oriented, full-stack Engineering Document Intelligence & Hybrid RAG platform designed for heterogeneous engineering collections (PDF reports, scanned specs, Word documents, Excel calculation workbooks with formulas, PowerPoint decks, and P&ID/PFD drawings).
 
 ## Key Capabilities
 
