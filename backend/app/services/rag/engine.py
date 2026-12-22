@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import time
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.schemas.schemas import SearchFilters, StructuredAnswer
+from app.services.rag.generator import generate_grounded_answer
+from app.services.rag.reranker import rerank_chunks
+from app.services.rag.retriever import expand_contextual_neighbors, hybrid_retrieve
+from app.services.rag.validator import build_verified_citations, detect_numeric_conflicts
+
+settings = get_settings()
+
+
+def answer_question(
+    db: Session,
+    question: str,
+    top_k: int = 8,
+    filters: Optional[SearchFilters] = None,
+) -> StructuredAnswer:
+    """End-to-end grounded engineering QA pipeline."""
+    start = time.perf_counter()
+
+    candidates, query_tags = hybrid_retrieve(
+        db=db,
+        query=question,
+        top_k=top_k,
+        mode="hybrid",
+        filters=filters,
+    )
+    ranked = rerank_chunks(question, candidates, query_tags, top_k=top_k)
+
+    # Filter out ultra-weak hits so unrelated questions honestly return insufficient evidence
+    strong = [c for c in ranked if c.score >= settings.MIN_EVIDENCE_SCORE]
+    if strong:
+        active_chunks = expand_contextual_neighbors(db, strong, max_total=min(top_k + 2, 12))
+    else:
+        active_chunks = ranked[:3]
+
+    if not strong and ranked:
+        evidence_list = []
+        raw = {
+            "answer": (
+                "Insufficient evidence found in the indexed documents to reliably answer this question. "
+                "Please verify document coverage, equipment tag spelling, or refine your query."
+            ),
+            "supporting_evidence": [],
+            "evidence_status": "Not found / insufficient evidence",
+            "limitations": [
+                "No retrieved passage met the minimum relevance threshold for technical grounding."
+            ],
+        }
+        provider_mode = "guardrail:insufficient-evidence"
+        conflicts: list[str] = []
+        citations = build_verified_citations(active_chunks, [])
+    else:
+        raw, provider_mode = generate_grounded_answer(question, active_chunks, query_tags)
+        evidence_list = raw.get("supporting_evidence") or []
+        citations = build_verified_citations(active_chunks, evidence_list)
+        conflicts = detect_numeric_conflicts(active_chunks, query_tags)
+
+    limitations = list(raw.get("limitations") or [])
+
+    # Transparently add OCR and engineering drawing uncertainty warnings
+    if any(c.ocr_confidence is not None and c.ocr_confidence < 0.78 for c in active_chunks):
+        limitations.append(
+            "One or more cited pages used OCR with moderate confidence (< 0.78). Verify critical numeric values against the original scan."
+        )
+    if any(c.document_type in {"pid_drawing", "pfd_drawing", "engineering_drawing"} for c in active_chunks):
+        limitations.append(
+            "Citations include engineering drawings/P&IDs. Automated extraction captures legible labels only; inspect the original drawing for flow direction and connectivity."
+        )
+    if conflicts:
+        limitations.extend(conflicts)
+
+    status = str(raw.get("evidence_status") or "Explicitly documented")
+    if conflicts and status not in {"Not found / insufficient evidence"}:
+        status = "Conflicting information"
+
+    latency_ms = int((time.perf_counter() - start) * 1000)
+
+    return StructuredAnswer(
+        answer=str(raw.get("answer", "")),
+        supporting_evidence=evidence_list,
+        citations=citations,
+        evidence_status=status,
+        limitations=limitations,
+        conflicts_detected=conflicts,
+        provider_mode=provider_mode,
+        retrieval_mode="hybrid (BM25 + Dense Vector + Exact Tag + RRF + Rerank)",
+        latency_ms=latency_ms,
+        query_tags_detected=query_tags,
+    )
