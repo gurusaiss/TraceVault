@@ -44,8 +44,8 @@ export default function App() {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
-        Initializing EngDoc IQ...
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-base text-slate-500">
+        Loading TraceVault…
       </div>
     );
   }
@@ -56,10 +56,10 @@ export default function App() {
 
   const navItems: Array<{ id: TabId; label: string; icon: any }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'library', label: 'Document Library', icon: Library },
-    { id: 'assistant', label: 'AI Assistant', icon: MessageSquare },
-    { id: 'explorer', label: 'Source Explorer', icon: FolderOpen },
-    { id: 'monitor', label: 'Processing Monitor', icon: Activity },
+    { id: 'library', label: 'Documents', icon: Library },
+    { id: 'assistant', label: 'Ask AI', icon: MessageSquare },
+    { id: 'explorer', label: 'Browse Files', icon: FolderOpen },
+    { id: 'monitor', label: 'Activity', icon: Activity },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -76,14 +76,14 @@ export default function App() {
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-60 bg-white border-r border-slate-200 flex flex-col shrink-0">
-        <div className="h-14 px-4 flex items-center gap-2.5 border-b border-slate-200">
-          <div className="w-7 h-7 rounded-md bg-slate-900 flex items-center justify-center">
-            <FileSearch className="w-4 h-4 text-sky-400" />
+      <aside className="w-64 bg-white border-r border-slate-200 flex flex-col shrink-0">
+        <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-200">
+          <div className="w-9 h-9 rounded-lg bg-slate-900 flex items-center justify-center shadow-sm">
+            <FileSearch className="w-5 h-5 text-sky-400" />
           </div>
           <div>
-            <div className="text-sm font-semibold tracking-tight text-slate-900 leading-none">EngDoc IQ</div>
-            <div className="text-[10px] text-slate-400 mt-0.5 font-mono">Engineering RAG</div>
+            <div className="text-base font-bold tracking-tight text-slate-900 leading-none">TraceVault</div>
+            <div className="text-xs text-slate-500 mt-1">Document Assistant</div>
           </div>
         </div>
 
@@ -95,7 +95,7 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   active
                     ? 'bg-slate-900 text-white shadow-sm'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -109,15 +109,15 @@ export default function App() {
         </nav>
 
         <div className="p-3 border-t border-slate-200">
-          <div className="flex items-center justify-between px-2 py-1.5">
+          <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-50">
             <div className="min-w-0">
-              <div className="text-xs font-medium text-slate-900 truncate">{user.full_name}</div>
-              <div className="text-[10px] text-slate-500 font-mono uppercase">{user.role}</div>
+              <div className="text-sm font-medium text-slate-900 truncate">{user.full_name}</div>
+              <div className="text-xs text-slate-500 capitalize">{user.role}</div>
             </div>
             <button
               onClick={handleLogout}
               title="Sign out"
-              className="p-1.5 rounded-md text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+              className="p-2 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/70"
             >
               <LogOut className="w-4 h-4" />
             </button>

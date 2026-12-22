@@ -110,7 +110,7 @@ export const AssistantPage: React.FC = () => {
         {
           id: `err-${Date.now()}`,
           role: 'assistant',
-          content: `Error: ${err.message}`,
+          content: `Sorry, something went wrong: ${err.message}`,
           evidence_status: 'Not found / insufficient evidence',
           created_at: new Date().toISOString(),
         },
@@ -123,12 +123,12 @@ export const AssistantPage: React.FC = () => {
   const formatCitationLoc = (c: Citation) => {
     if (c.sheet_name) return `${c.sheet_name}${c.cell_range ? ` (${c.cell_range})` : ''}`;
     if (c.slide_number != null) return `Slide ${c.slide_number}`;
-    return `p. ${c.page_number}`;
+    return `Page ${c.page_number}`;
   };
 
   return (
-    <div className="flex h-[calc(100vh-0px)] overflow-hidden">
-      {/* Split-screen Document Viewer OR Conversation Sidebar */}
+    <div className="flex h-screen overflow-hidden">
+      {/* Split-screen Document Viewer OR Conversation History */}
       {activeCitation ? (
         <div className="w-[48%] h-full shrink-0">
           <DocumentViewer citation={activeCitation} onClose={() => setActiveCitation(null)} />
@@ -138,21 +138,21 @@ export const AssistantPage: React.FC = () => {
           <div className="p-3 border-b border-slate-200">
             <button
               onClick={startNewChat}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md"
+              className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg"
             >
-              <MessageSquarePlus className="w-3.5 h-3.5" />
-              New Technical Query
+              <MessageSquarePlus className="w-4 h-4" />
+              New Question
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
             {conversations.length === 0 ? (
-              <div className="text-xs text-slate-400 text-center py-6 px-3">No previous conversations.</div>
+              <div className="text-sm text-slate-400 text-center py-6 px-3">Your past questions will appear here.</div>
             ) : (
               conversations.map((c) => (
                 <div
                   key={c.id}
                   onClick={() => openConversation(c.id)}
-                  className={`group flex items-center justify-between px-2.5 py-2 rounded-md text-xs cursor-pointer ${
+                  className={`group flex items-center justify-between px-3 py-2.5 rounded-lg text-sm cursor-pointer ${
                     activeConvId === c.id ? 'bg-slate-100 text-slate-900 font-medium' : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -160,8 +160,9 @@ export const AssistantPage: React.FC = () => {
                   <button
                     onClick={(e) => deleteConv(c.id, e)}
                     className="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-600"
+                    title="Delete"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               ))
@@ -172,21 +173,21 @@ export const AssistantPage: React.FC = () => {
 
       {/* Main Chat Area */}
       <div className="flex-1 flex flex-col min-w-0 bg-slate-50">
-        {/* Top bar */}
+        {/* Header */}
         <div className="px-5 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-slate-700" />
-            <h1 className="text-sm font-semibold text-slate-900">AI Engineering Assistant</h1>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
-              · Click any citation to inspect the original source side-by-side
-            </span>
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="w-5 h-5 text-slate-700" />
+            <div>
+              <h1 className="text-base font-semibold text-slate-900 leading-tight">Ask AI</h1>
+              <p className="text-xs text-slate-500">Click any source card below an answer to view the original page.</p>
+            </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <Filter className="w-4 h-4 text-slate-400" />
             <select
               value={selectedDocType}
               onChange={(e) => setSelectedDocType(e.target.value)}
-              className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md"
+              className="text-sm px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg"
             >
               <option value="">All Types</option>
               <option value="technical_report">Reports</option>
@@ -199,9 +200,9 @@ export const AssistantPage: React.FC = () => {
             <select
               value={selectedDocId}
               onChange={(e) => setSelectedDocId(e.target.value)}
-              className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md max-w-[200px]"
+              className="text-sm px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg max-w-[220px]"
             >
-              <option value="">All Docs ({docs.length})</option>
+              <option value="">All Files ({docs.length})</option>
               {docs.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.filename}
@@ -212,28 +213,27 @@ export const AssistantPage: React.FC = () => {
         </div>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-5 py-6 space-y-5">
+        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
           {messages.length === 0 && (
-            <div className="max-w-2xl mx-auto mt-10 text-center space-y-4">
-              <div className="w-11 h-11 mx-auto rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center">
-                <BookOpen className="w-5 h-5 text-slate-700" />
+            <div className="max-w-2xl mx-auto mt-8 text-center space-y-4">
+              <div className="w-12 h-12 mx-auto rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center">
+                <BookOpen className="w-6 h-6 text-slate-700" />
               </div>
-              <h2 className="text-lg font-semibold text-slate-900">Ask a traceable engineering question</h2>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Query equipment tags (e.g. P-101A, PSV-401), line numbers, design pressures, Excel formulas,
-                presentation summaries, or P&ID references.
+              <h2 className="text-xl font-bold text-slate-900">Ask anything about your documents</h2>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                Every answer shows where it came from — file name, page, sheet, or slide — so you can verify it yourself.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left max-w-xl mx-auto pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left max-w-xl mx-auto pt-2">
                 {[
                   'What is the design pressure and flow rate for pump P-101A?',
                   'Which line numbers and instruments appear on PID-001?',
-                  'Summarize the Excel calculation formulas for pump head.',
-                  'Are there any conflicting temperature specifications across documents?',
+                  'Show the Excel calculation formulas for pump head.',
+                  'What was the hydrotest pressure for vessel V-204?',
                 ].map((sample) => (
                   <button
                     key={sample}
                     onClick={() => setQuestion(sample)}
-                    className="p-3 text-xs text-slate-700 bg-white border border-slate-200 hover:border-slate-400 rounded-lg text-left transition-colors"
+                    className="p-3.5 text-sm text-slate-700 bg-white border border-slate-200 hover:border-slate-400 rounded-xl text-left transition-colors shadow-sm"
                   >
                     {sample}
                   </button>
@@ -243,47 +243,42 @@ export const AssistantPage: React.FC = () => {
           )}
 
           {messages.map((m) => (
-            <div key={m.id} className={`max-w-3xl ${m.role === 'user' ? 'ml-auto' : 'mr-auto'}`}>
+            <div key={m.id} className={`w-full max-w-4xl ${m.role === 'user' ? 'ml-auto' : 'mr-auto'}`}>
               {m.role === 'user' ? (
-                <div className="bg-slate-900 text-white px-4 py-2.5 rounded-2xl rounded-br-sm text-sm shadow-sm">
+                <div className="bg-slate-900 text-white px-4 py-3 rounded-2xl rounded-br-sm text-sm shadow-sm w-fit ml-auto max-w-[85%]">
                   {m.content}
                 </div>
               ) : (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
-                  {/* Status Header */}
-                  <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-2">
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3.5">
+                  {/* Status Row */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-2.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <ShieldCheck className="w-4 h-4 text-emerald-600" />
                       {m.evidence_status && <Badge label={m.evidence_status} />}
                       {m.structured?.query_tags_detected && m.structured.query_tags_detected.length > 0 && (
-                        <div className="flex items-center gap-1 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           {m.structured.query_tags_detected.map((t) => (
                             <span
                               key={t}
-                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200"
+                              className="text-xs px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-medium"
                             >
-                              tag: {t}
+                              {t}
                             </span>
                           ))}
                         </div>
                       )}
                     </div>
-                    {m.structured && (
-                      <div className="text-[11px] font-mono text-slate-400">
-                        {m.structured.provider_mode} · {m.structured.latency_ms} ms
-                      </div>
-                    )}
                   </div>
 
                   {/* Answer */}
-                  <div className="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">{m.content}</div>
+                  <div className="text-[15px] text-slate-800 whitespace-pre-wrap leading-relaxed">{m.content}</div>
 
                   {/* Conflicts */}
                   {m.structured?.conflicts_detected && m.structured.conflicts_detected.length > 0 && (
-                    <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                      <div className="font-semibold flex items-center gap-1.5">
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        Potential Cross-Document Conflicts Detected
+                    <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 space-y-1">
+                      <div className="font-semibold flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4" />
+                        Different values found across files
                       </div>
                       {m.structured.conflicts_detected.map((c, i) => (
                         <div key={i}>• {c}</div>
@@ -291,49 +286,38 @@ export const AssistantPage: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Clickable Citations */}
+                  {/* Clickable Sources */}
                   {m.citations && m.citations.length > 0 && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                        Verified Source References ({m.citations.length})
+                    <div className="space-y-2 pt-1">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Sources ({m.citations.length}) — click to open original page
                       </div>
-                      <div className="grid grid-cols-1 gap-1.5">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                         {m.citations.slice(0, 6).map((c) => {
                           const isSelected = activeCitation?.chunk_id === c.chunk_id;
                           return (
                             <button
                               key={c.chunk_id}
                               onClick={() => setActiveCitation(c)}
-                              className={`text-left p-2.5 rounded-lg border transition-colors ${
+                              className={`text-left p-3 rounded-lg border transition-colors ${
                                 isSelected
-                                  ? 'border-slate-900 bg-slate-50'
+                                  ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900'
                                   : 'border-slate-200 hover:border-slate-400 bg-white'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-slate-900 text-white text-[10px] font-mono shrink-0">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-slate-900 text-white text-xs font-semibold shrink-0">
                                     {c.citation_id}
                                   </span>
-                                  <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span className="text-xs font-medium text-slate-900 truncate">{c.filename}</span>
+                                  <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+                                  <span className="text-sm font-medium text-slate-900 truncate">{c.filename}</span>
                                 </div>
-                                <span className="text-[11px] font-mono text-slate-600 shrink-0">
+                                <span className="text-xs font-medium text-slate-600 shrink-0">
                                   {formatCitationLoc(c)}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-slate-600 mt-1 line-clamp-2 font-mono">{c.snippet}</p>
-                              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                                {c.table_id && <Badge label={`Table ${c.table_id}`} />}
-                                {c.retrieval_channels.map((ch) => (
-                                  <span
-                                    key={ch}
-                                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-mono"
-                                  >
-                                    {ch}
-                                  </span>
-                                ))}
-                              </div>
+                              <p className="text-xs text-slate-600 mt-1.5 line-clamp-2 leading-relaxed">{c.snippet}</p>
                             </button>
                           );
                         })}
@@ -341,10 +325,9 @@ export const AssistantPage: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Limitations */}
+                  {/* Notes */}
                   {m.structured?.limitations && m.structured.limitations.length > 0 && (
-                    <div className="text-[11px] text-slate-500 border-t border-slate-100 pt-2 space-y-0.5">
-                      <span className="font-medium text-slate-600">Limitations:</span>
+                    <div className="text-xs text-slate-500 border-t border-slate-100 pt-2.5 space-y-1">
                       {m.structured.limitations.map((lim, i) => (
                         <div key={i}>• {lim}</div>
                       ))}
@@ -356,30 +339,30 @@ export const AssistantPage: React.FC = () => {
           ))}
 
           {asking && (
-            <div className="max-w-md bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
-              Retrieving hybrid evidence (BM25 + dense vector + tag index), reranking, and validating sources...
+            <div className="max-w-md bg-white border border-slate-200 rounded-xl p-4 text-sm text-slate-600 shadow-sm">
+              Searching your documents and checking sources…
             </div>
           )}
           <div ref={endRef} />
         </div>
 
         {/* Input */}
-        <form onSubmit={handleAsk} className="p-4 bg-white border-t border-slate-200">
-          <div className="max-w-3xl mx-auto flex items-center gap-2">
+        <form onSubmit={handleAsk} className="p-3.5 bg-white border-t border-slate-200">
+          <div className="max-w-4xl mx-auto flex items-center gap-2.5">
             <input
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask a technical question about your uploaded engineering documents..."
-              className="flex-1 px-4 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+              placeholder="Type your question here…"
+              className="flex-1 px-4 py-3 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
             <button
               type="submit"
               disabled={asking || !question.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-40"
+              className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-40"
             >
               <Send className="w-4 h-4" />
-              Ask
+              Send
             </button>
           </div>
         </form>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Cpu, Database, Lock, ScanText, Search } from 'lucide-react';
+import { Lock, ScanText, ShieldCheck, Sparkles } from 'lucide-react';
 import { apiFetch } from '../api';
 import { Badge } from '../components/Badge';
 
@@ -10,131 +10,82 @@ export const SettingsPage: React.FC = () => {
     apiFetch('/settings/info').then(setInfo).catch(() => {});
   }, []);
 
-  if (!info) return <div className="p-8 text-sm text-slate-500">Loading configuration...</div>;
+  if (!info) return <div className="p-6 text-base text-slate-500">Loading settings…</div>;
+
+  const isLocalAI = info.ai_providers.llm_provider === 'local';
 
   return (
-    <div className="p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
+    <div className="p-5 lg:p-6 space-y-5 max-w-5xl">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Settings & System Health</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Settings</h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Runtime configuration, AI provider modes, retrieval tuning, and security posture. API keys are never exposed to the browser.
+          Check how answers are generated, how files are protected, and system status.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Cpu className="w-4 h-4 text-slate-500" />
-            AI & Embedding Providers
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+          <div className="flex items-center gap-2 text-base font-semibold text-slate-900">
+            <Sparkles className="w-4 h-4 text-slate-500" />
+            AI Answer Mode
           </div>
-          <div className="text-xs space-y-2 text-slate-700">
-            <div className="flex justify-between">
-              <span className="text-slate-500">LLM Provider</span>
-              <span className="font-mono font-medium">{info.ai_providers.llm_provider}</span>
+          <div className="text-sm space-y-2.5 text-slate-700">
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Current Mode</span>
+              <Badge label={isLocalAI ? 'Built-in Exact Quote Mode' : `Smart AI (${info.ai_providers.llm_provider})`} />
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">LLM Model</span>
-              <span className="font-mono">{info.ai_providers.llm_model}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Embedding Provider</span>
-              <span className="font-mono font-medium">{info.ai_providers.embedding_provider}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Embedding Model</span>
-              <span className="font-mono">{info.ai_providers.embedding_model}</span>
-            </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between items-center">
               <span className="text-slate-500">Gemini API Key</span>
-              <Badge label={info.ai_providers.gemini_key_configured ? 'CONFIGURED' : 'NOT SET (LOCAL MODE)'} />
+              <Badge label={info.ai_providers.gemini_key_configured ? 'Connected' : 'Not added yet'} />
             </div>
+            <p className="text-xs text-slate-500 pt-1 leading-relaxed">
+              {isLocalAI
+                ? 'Answers currently quote exact matching lines from your documents with zero outside API calls. To enable conversational AI answers, add GEMINI_API_KEY and set LLM_PROVIDER=gemini in your server settings.'
+                : 'Connected to an external AI model for conversational answers grounded in your documents.'}
+            </p>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+          <div className="flex items-center gap-2 text-base font-semibold text-slate-900">
             <ScanText className="w-4 h-4 text-slate-500" />
-            OCR & Document Intelligence
+            Scanned Document Reader
           </div>
-          <div className="text-xs space-y-2 text-slate-700">
-            <div className="flex justify-between">
-              <span className="text-slate-500">OCR Engine</span>
-              <span className="font-mono">Tesseract v5.5</span>
+          <div className="text-sm space-y-2.5 text-slate-700">
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Status</span>
+              <Badge label={info.ocr.tesseract_available ? 'Ready' : 'Unavailable'} variant={info.ocr.tesseract_available ? 'healthy' : 'error'} />
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Tesseract Available</span>
-              <Badge label={info.ocr.tesseract_available ? 'healthy' : 'error'} />
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">OCR DPI</span>
-              <span className="font-mono">{info.ocr.dpi}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Scanned Page Threshold</span>
-              <span className="font-mono">&lt; {info.ocr.scanned_page_char_threshold} chars</span>
-            </div>
+            <p className="text-xs text-slate-500 pt-1 leading-relaxed">
+              Automatically reads text from scanned PDFs, photos, and engineering drawings when normal digital text is missing.
+            </p>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Search className="w-4 h-4 text-slate-500" />
-            Hybrid Retrieval Tuning
-          </div>
-          <div className="text-xs space-y-2 text-slate-700">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Database Backend</span>
-              <span className="font-mono">{info.database_backend}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Default Top-K</span>
-              <span className="font-mono">{info.retrieval.top_k}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">RRF Smoothing Constant (k)</span>
-              <span className="font-mono">{info.retrieval.rrf_k}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Chunk Size / Overlap</span>
-              <span className="font-mono">
-                {info.retrieval.chunk_size_chars} / {info.retrieval.chunk_overlap_chars} chars
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3 md:col-span-2">
+          <div className="flex items-center gap-2 text-base font-semibold text-slate-900">
             <Lock className="w-4 h-4 text-slate-500" />
-            Security & Privacy
+            Privacy & Protection
           </div>
-          <div className="text-xs space-y-2 text-slate-700">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Authentication</span>
-              <span className="font-mono">{info.security.auth_mode}</span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-slate-700">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Private file storage (no public links)</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Private Vault Storage</span>
-              <Badge label={info.security.private_vault_storage ? 'ENABLED' : 'OFF'} variant="healthy" />
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Login required for every page & file</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Public Document URLs</span>
-              <Badge label={info.security.public_document_urls ? 'EXPOSED' : 'BLOCKED'} variant="healthy" />
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Max Upload Size</span>
-              <span className="font-mono">{info.security.max_upload_size_mb} MB</span>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Max file size: {info.security.max_upload_size_mb} MB</span>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-xs text-amber-900 flex gap-3 items-start">
-        <Database className="w-4 h-4 shrink-0 mt-0.5" />
-        <div>
-          <div className="font-semibold">Data Privacy Notice</div>
-          <p className="mt-0.5 leading-relaxed">{info.security.privacy_notice}</p>
-        </div>
+      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900 leading-relaxed">
+        <strong>Privacy Note:</strong> In Built-in Mode, your documents never leave this server. If you connect a free third-party AI key, avoid uploading confidential customer files.
       </div>
     </div>
   );

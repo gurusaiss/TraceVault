@@ -1,5 +1,21 @@
 import React from 'react';
 
+const STATUS_LABELS: Record<string, string> = {
+  indexed: 'Ready',
+  completed: 'Done',
+  healthy: 'Healthy',
+  processing: 'Working…',
+  queued: 'Waiting',
+  degraded: 'Partial',
+  failed: 'Needs Check',
+  error: 'Issue',
+  'Explicitly documented': 'Confirmed in file',
+  'Supported by multiple sources': 'Confirmed in multiple files',
+  'Inferred from documented information': 'Based on related notes',
+  'Conflicting information': 'Different values found',
+  'Not found / insufficient evidence': 'Not found in files',
+};
+
 const STATUS_STYLES: Record<string, string> = {
   indexed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -21,12 +37,14 @@ export const Badge: React.FC<{ label: string; variant?: string; className?: stri
   variant,
   className = '',
 }) => {
-  const style = STATUS_STYLES[variant || label] || 'bg-slate-100 text-slate-700 border-slate-200';
+  const key = variant || label;
+  const style = STATUS_STYLES[key] || 'bg-slate-100 text-slate-700 border-slate-200';
+  const display = STATUS_LABELS[label] || label;
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border whitespace-nowrap ${style} ${className}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${style} ${className}`}
     >
-      {label}
+      {display}
     </span>
   );
 };
