@@ -9,8 +9,8 @@ interface AuthPageProps {
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onAuth }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('admin@engdociq.local');
-  const [password, setPassword] = useState('EngDocAdmin!2026');
+  const [email, setEmail] = useState('admin@tracevault.local');
+  const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -44,7 +44,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuth }) => {
             <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center">
               <FileSearch className="w-4 h-4 text-sky-400" />
             </div>
-            EngDoc IQ
+            TraceVault
           </div>
           <h1 className="mt-16 text-4xl font-semibold tracking-tight leading-tight text-white">
             Traceable Engineering Document Intelligence.
@@ -73,7 +73,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuth }) => {
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-sm">
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
-            {mode === 'login' ? 'Sign in to EngDoc IQ' : 'Create an account'}
+            {mode === 'login' ? 'Sign in to TraceVault' : 'Create an account'}
           </h2>
           <p className="text-sm text-slate-500 mt-1">
             {mode === 'login'
@@ -151,8 +151,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuth }) => {
 
           {mode === 'login' && (
             <div className="mt-6 p-3 rounded-md bg-slate-100 border border-slate-200 text-[11px] text-slate-600">
-              <div className="font-semibold text-slate-700">Default Local Admin Credentials</div>
-              <div className="font-mono mt-0.5">admin@engdociq.local / EngDocAdmin!2026</div>
+              <div className="font-semibold text-slate-700">Demo Admin Account</div>
+              <div className="font-mono mt-0.5">admin@tracevault.local</div>
+              <div className="text-slate-500 mt-0.5">Password configured via SEED_ADMIN_PASSWORD (or click Register to create your own account).</div>
             </div>
           )}
         </div>
