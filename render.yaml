@@ -21,6 +21,14 @@ services:
         value: TraceVaultDemo!2026
       - key: LLM_PROVIDER
         value: auto
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GROQ_API_KEY_1
+        sync: false
+      - key: GROQ_API_KEY_2
+        sync: false
+      - key: GROQ_API_KEY_3
+        sync: false
       - key: EMBEDDING_PROVIDER
         value: local
       - key: OCR_ENABLED

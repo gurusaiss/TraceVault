@@ -31,6 +31,7 @@ def get_system_info(current_user: User = Depends(get_current_user)):
         "ai_providers": {
             "llm_provider": llm_provider,
             "llm_model": llm_model,
+            "groq_keys_count": len(settings.groq_api_keys),
             "gemini_key_configured": bool(settings.GEMINI_API_KEY),
             "openai_key_configured": bool(settings.OPENAI_API_KEY),
             "ollama_base_url": settings.OLLAMA_BASE_URL,

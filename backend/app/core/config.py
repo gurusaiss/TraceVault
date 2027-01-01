@@ -43,7 +43,12 @@ class Settings(BaseSettings):
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     ST_EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
 
-    LLM_PROVIDER: str = "auto"  # auto | local | gemini | openai | ollama
+    LLM_PROVIDER: str = "auto"  # auto | groq | local | gemini | openai | ollama
+    GROQ_API_KEY: str = ""
+    GROQ_API_KEY_1: str = ""
+    GROQ_API_KEY_2: str = ""
+    GROQ_API_KEY_3: str = ""
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
     OPENAI_API_KEY: str = ""
@@ -51,6 +56,24 @@ class Settings(BaseSettings):
     OPENAI_MODEL: str = "gpt-4o-mini"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2"
+
+    @property
+    def groq_api_keys(self) -> list[str]:
+        """Collect all configured Groq keys from GROQ_API_KEY (comma-separated) and GROQ_API_KEY_1..3."""
+        raw: list[str] = []
+        if self.GROQ_API_KEY:
+            raw.extend(k.strip() for k in self.GROQ_API_KEY.split(",") if k.strip())
+        for val in (self.GROQ_API_KEY_1, self.GROQ_API_KEY_2, self.GROQ_API_KEY_3):
+            if val and val.strip():
+                raw.append(val.strip())
+        # Deduplicate while preserving order
+        seen: set[str] = set()
+        out: list[str] = []
+        for k in raw:
+            if k not in seen:
+                seen.add(k)
+                out.append(k)
+        return out
 
     # Retrieval tuning
     RETRIEVAL_TOP_K: int = 8

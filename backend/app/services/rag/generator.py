@@ -25,15 +25,73 @@ _STOP = frozenset(
 )
 
 
+_groq_rr_index = 0
+
+
+def _call_groq_with_rotation(
+    keys: list[str],
+    model_name: str,
+    system_prompt: str,
+    user_prompt: str,
+) -> dict[str, Any] | None:
+    """Call Groq chat completions with round-robin rotation and automatic failover across all configured keys."""
+    global _groq_rr_index
+    if not keys:
+        return None
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    start = _groq_rr_index % len(keys)
+    _groq_rr_index = (start + 1) % len(keys)
+    ordered = keys[start:] + keys[:start]
+
+    with httpx.Client(timeout=45.0) as client:
+        for attempt, api_key in enumerate(ordered, start=1):
+            try:
+                payload = {
+                    "model": model_name,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "temperature": 0.25,
+                    "response_format": {"type": "json_object"},
+                }
+                resp = client.post(
+                    url,
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json=payload,
+                )
+                if resp.status_code in (429, 401, 403, 500, 502, 503, 504):
+                    logger.warning(
+                        "Groq key slot %d/%d returned HTTP %s — rotating to next key.",
+                        attempt,
+                        len(ordered),
+                        resp.status_code,
+                    )
+                    continue
+                resp.raise_for_status()
+                text_out = resp.json()["choices"][0]["message"]["content"]
+                parsed = _extract_json_obj(text_out)
+                if parsed:
+                    return parsed
+            except Exception as exc:
+                logger.warning("Groq key slot %d/%d failed (%s) — rotating.", attempt, len(ordered), exc)
+                continue
+    return None
+
+
 def active_llm_info() -> tuple[str, str]:
     settings = get_settings()
     prov = settings.LLM_PROVIDER.lower()
     if prov == "auto":
+        if settings.groq_api_keys:
+            return "groq", settings.GROQ_MODEL
         if settings.GEMINI_API_KEY:
             return "gemini", settings.GEMINI_MODEL
         if settings.OPENAI_API_KEY:
             return "openai", settings.OPENAI_MODEL
         return "local", "extractive-evidence-synthesizer"
+    if prov == "groq" and settings.groq_api_keys:
+        return "groq", settings.GROQ_MODEL
     if prov == "gemini" and settings.GEMINI_API_KEY:
         return "gemini", settings.GEMINI_MODEL
     if prov == "openai" and settings.OPENAI_API_KEY:
@@ -339,6 +397,13 @@ def generate_grounded_answer(
         f"{history_block}QUESTION (follow the user's requested format, length, and tone exactly):\n{question}\n\n"
         f"RETRIEVED SOURCES:\n{context_block}\n\nRespond strictly in JSON."
     )
+
+    if provider == "groq":
+        parsed = _call_groq_with_rotation(
+            settings.groq_api_keys, model_name, _system_prompt(), user_prompt
+        )
+        if parsed:
+            return parsed, f"groq:{model_name}"
 
     if provider == "gemini":
         try:

@@ -35,16 +35,27 @@ export const SettingsPage: React.FC = () => {
               <Badge label={isLocalAI ? 'Built-in Exact Quote Mode' : `Smart AI (${info.ai_providers.llm_provider})`} />
             </div>
             <div className="flex justify-between items-center">
+              <span className="text-slate-500">Groq API Keys</span>
+              <Badge
+                label={
+                  info.ai_providers.groq_keys_count > 0
+                    ? `${info.ai_providers.groq_keys_count} Connected (Auto-Rotate)`
+                    : 'Not added yet'
+                }
+                variant={info.ai_providers.groq_keys_count > 0 ? 'healthy' : undefined}
+              />
+            </div>
+            <div className="flex justify-between items-center">
               <span className="text-slate-500">Gemini API Key</span>
               <Badge label={info.ai_providers.gemini_key_configured ? 'Connected' : 'Not added yet'} />
             </div>
             <div className="flex justify-between items-center">
-              <span className="text-slate-500">OpenAI / Groq API Key</span>
+              <span className="text-slate-500">OpenAI API Key</span>
               <Badge label={info.ai_providers.openai_key_configured ? 'Connected' : 'Not added yet'} />
             </div>
             <p className="text-xs text-slate-500 pt-1 leading-relaxed">
               {isLocalAI
-                ? 'Answers currently quote exact matching lines from your documents. Just add GEMINI_API_KEY (free from Google AI Studio) or OPENAI_API_KEY in Render Environment — TraceVault switches to full ChatGPT/Gemini answers automatically.'
+                ? 'Answers currently quote exact matching lines from your documents. Add GROQ_API_KEY_1, GROQ_API_KEY_2, GROQ_API_KEY_3 in Render Environment for automatic multi-key rotation and ChatGPT-grade answers.'
                 : 'Connected to a live AI model for adaptive, conversational answers grounded strictly in your documents.'}
             </p>
           </div>
