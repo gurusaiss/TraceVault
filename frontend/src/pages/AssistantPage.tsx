@@ -33,7 +33,10 @@ export const AssistantPage: React.FC = () => {
 
   useEffect(() => {
     loadConversations();
-    apiFetch<DocumentItem[]>('/documents?status=indexed').then(setDocs).catch(() => {});
+    const loadIndexed = () => apiFetch<DocumentItem[]>('/documents?status=indexed').then(setDocs).catch(() => {});
+    loadIndexed();
+    const id = setInterval(loadIndexed, 8000);
+    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {

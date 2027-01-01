@@ -19,7 +19,8 @@ _STOP = frozenset(
         "the", "a", "an", "and", "or", "in", "on", "at", "to", "for", "of", "with", "by", "from",
         "is", "are", "was", "were", "what", "which", "where", "when", "who", "how", "does", "did",
         "can", "will", "this", "that", "these", "those", "it", "be", "has", "have", "about", "tell",
-        "me", "give", "show", "find", "list",
+        "me", "give", "show", "find", "list", "all", "short", "brief", "words", "page", "pages",
+        "section", "sections", "pdf", "doc", "document", "file", "explain", "summary", "summarize",
     }
 )
 
@@ -97,7 +98,15 @@ def _extractive_summarize(chunks: list[RetrievedChunk]) -> dict[str, Any]:
     heading_line = (
         f"Here is a brief overview based on {', '.join(doc_names[:3])}:\n\n"
     )
-    bullets = [f"- {sent} [Source {src_idx}]" for sent, src_idx, _ in selected]
+    bullets = []
+    for sent, src_idx, ch in selected:
+        loc_label = f"Page {ch.page_number}"
+        if ch.sheet_name:
+            loc_label = f"Sheet {ch.sheet_name}"
+        elif ch.slide_number is not None:
+            loc_label = f"Slide {ch.slide_number}"
+        sec_part = f" ({ch.section_heading[:48]})" if ch.section_heading and len(ch.section_heading) < 60 else ""
+        bullets.append(f"- **{loc_label}{sec_part}:** {sent} [Source {src_idx}]")
 
     return {
         "answer": heading_line + "\n".join(bullets),
@@ -109,6 +118,17 @@ def _extractive_summarize(chunks: list[RetrievedChunk]) -> dict[str, Any]:
     }
 
 
+def _term_stem_set(terms: set[str]) -> set[str]:
+    """Lightweight prefix stemmer so 'grades' matches 'grade', 'pressures' matches 'pressure', etc."""
+    stems: set[str] = set()
+    for t in terms:
+        stems.add(t)
+        if len(t) >= 5:
+            stems.add(t.rstrip("s"))
+            stems.add(t[:5])
+    return stems
+
+
 def _extractive_synthesize(
     question: str,
     chunks: list[RetrievedChunk],
@@ -117,23 +137,28 @@ def _extractive_synthesize(
 ) -> dict[str, Any]:
     """Zero-key, zero-hallucination extractive evidence synthesizer.
 
-    Handles both targeted technical questions AND summary/overview requests.
+    Handles both targeted technical questions (with lightweight stem matching)
+    AND summary/overview requests.
     """
     if is_summary:
         return _extractive_summarize(chunks)
 
     q_terms = {t for t in _WORD_RE.findall(question.lower()) if t not in _STOP and len(t) >= 2}
+    q_stems = _term_stem_set(q_terms)
     q_tags_up = {t.upper() for t in query_tags}
 
     scored_sents: list[tuple[float, str, int, RetrievedChunk]] = []
     for idx, c in enumerate(chunks, start=1):
-        lines = [ln.strip() for ln in _SENT_SPLIT_RE.split(c.content) if len(ln.strip()) >= 12]
+        lines = [ln.strip() for ln in _SENT_SPLIT_RE.split(c.content) if len(ln.strip()) >= 28]
         for ln in lines:
             if ln.startswith("| ---") or ln.startswith("|---"):
                 continue
             ln_low = ln.lower()
             ln_terms = set(_WORD_RE.findall(ln_low))
-            overlap = len(q_terms & ln_terms) / max(len(q_terms), 1) if q_terms else 0.0
+            ln_stems = _term_stem_set(ln_terms)
+            exact_ov = len(q_terms & ln_terms) / max(len(q_terms), 1) if q_terms else 0.0
+            stem_ov = len(q_stems & ln_stems) / max(len(q_stems), 1) if q_stems else 0.0
+            overlap = max(exact_ov, stem_ov * 0.85)
             tag_hit = sum(1 for t in q_tags_up if t in ln.upper()) * 0.4
             has_num = 0.08 if re.search(r"\d", ln) else 0.0
             total = overlap + tag_hit + has_num + (0.2 * c.score)
