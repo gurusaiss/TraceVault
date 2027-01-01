@@ -32,6 +32,7 @@ def get_system_info(current_user: User = Depends(get_current_user)):
             "llm_provider": llm_provider,
             "llm_model": llm_model,
             "gemini_key_configured": bool(settings.GEMINI_API_KEY),
+            "openai_key_configured": bool(settings.OPENAI_API_KEY),
             "ollama_base_url": settings.OLLAMA_BASE_URL,
             "embedding_provider": emb_provider,
             "embedding_model": emb_model,

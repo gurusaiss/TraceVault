@@ -20,7 +20,7 @@ services:
       - key: SEED_ADMIN_PASSWORD
         value: TraceVaultDemo!2026
       - key: LLM_PROVIDER
-        value: local
+        value: auto
       - key: EMBEDDING_PROVIDER
         value: local
       - key: OCR_ENABLED

@@ -43,9 +43,12 @@ class Settings(BaseSettings):
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     ST_EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
 
-    LLM_PROVIDER: str = "local"  # local | gemini | ollama
+    LLM_PROVIDER: str = "auto"  # auto | local | gemini | openai | ollama
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
+    OPENAI_API_KEY: str = ""
+    OPENAI_BASE_URL: str = "https://api.openai.com/v1"
+    OPENAI_MODEL: str = "gpt-4o-mini"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2"
 

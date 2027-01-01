@@ -29,6 +29,7 @@ def answer_question(
     question: str,
     top_k: int = 8,
     filters: Optional[SearchFilters] = None,
+    history: Optional[list[dict[str, str]]] = None,
 ) -> StructuredAnswer:
     """End-to-end grounded engineering QA pipeline with zero-cost off-topic guardrail."""
     start = time.perf_counter()
@@ -70,7 +71,7 @@ def answer_question(
                 query_tags_detected=[],
             )
         raw, provider_mode = generate_grounded_answer(
-            question, active_chunks, query_tags, is_summary=True
+            question, active_chunks, query_tags, is_summary=True, history=history
         )
         evidence_list = raw.get("supporting_evidence") or []
         citations = build_verified_citations(active_chunks, evidence_list)
@@ -109,7 +110,7 @@ def answer_question(
 
         active_chunks = expand_contextual_neighbors(db, strong, max_total=min(top_k + 2, 12))
         raw, provider_mode = generate_grounded_answer(
-            question, active_chunks, query_tags, is_summary=False
+            question, active_chunks, query_tags, is_summary=False, history=history
         )
         evidence_list = raw.get("supporting_evidence") or []
         citations = build_verified_citations(active_chunks, evidence_list)

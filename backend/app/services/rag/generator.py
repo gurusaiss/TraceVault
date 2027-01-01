@@ -28,8 +28,16 @@ _STOP = frozenset(
 def active_llm_info() -> tuple[str, str]:
     settings = get_settings()
     prov = settings.LLM_PROVIDER.lower()
+    if prov == "auto":
+        if settings.GEMINI_API_KEY:
+            return "gemini", settings.GEMINI_MODEL
+        if settings.OPENAI_API_KEY:
+            return "openai", settings.OPENAI_MODEL
+        return "local", "extractive-evidence-synthesizer"
     if prov == "gemini" and settings.GEMINI_API_KEY:
         return "gemini", settings.GEMINI_MODEL
+    if prov == "openai" and settings.OPENAI_API_KEY:
+        return "openai", settings.OPENAI_MODEL
     if prov == "ollama":
         return "ollama", settings.OLLAMA_MODEL
     return "local", "extractive-evidence-synthesizer"
@@ -146,7 +154,7 @@ def _extractive_summarize(chunks: list[RetrievedChunk]) -> dict[str, Any]:
         "supporting_evidence": [{"source_id": src_idx, "excerpt": sent} for sent, src_idx, _ in selected],
         "evidence_status": "Supported by multiple sources" if len(distinct_docs) > 1 else "Explicitly documented",
         "limitations": [
-            "Summary is generated verbatim from key sections of your file(s). Add GEMINI_API_KEY in server settings for natural essay-style answers."
+            "Summary is generated verbatim from key sections of your file(s). Add GEMINI_API_KEY or OPENAI_API_KEY in server settings for natural essay-style answers."
         ],
     }
 
@@ -257,18 +265,20 @@ def _extractive_synthesize(
 
 def _system_prompt() -> str:
     return (
-        "You are TraceVault, a strict document-only assistant.\n"
+        "You are TraceVault, an intelligent ChatGPT/Gemini-quality document assistant.\n"
         "RULES:\n"
         "1. Answer ONLY questions directly related to the provided document sources. "
         "If the question is personal, emotional, casual chat, or unrelated to the uploaded files, "
         "refuse politely with: 'Please ask questions only related to your uploaded files.'\n"
-        "2. Answer ONLY using facts explicitly present in the provided sources.\n"
-        "3. Cite every factual claim using [Source N] matching the exact source numbers provided.\n"
-        "4. Preserve exact technical values and engineering units without silently converting them.\n"
-        "5. Never fabricate specifications, equipment tags, or page numbers.\n"
-        "6. If the sources contradict each other, explicitly report the conflict and cite both sources.\n"
-        "7. If evidence is missing or insufficient, state that clearly.\n"
-        "8. Respond ONLY with valid JSON matching:\n"
+        "2. Adapt your answer style and format strictly to what the user asked "
+        "(e.g., if they ask for an essay in 150 words, write a cohesive ~150-word essay; "
+        "if they ask for bullet points, give clean bullets; if they ask for a table, give a table; "
+        "if they ask a direct question, answer directly and concisely).\n"
+        "3. Use ONLY facts explicitly present in the provided sources. Never fabricate specs, tags, or page numbers.\n"
+        "4. Cite factual claims inline using [Source N] matching the exact source numbers provided.\n"
+        "5. Preserve exact technical values and engineering units without silently converting them.\n"
+        "6. If sources contradict each other, clearly flag the conflict and cite both.\n"
+        "7. Respond ONLY with valid JSON matching:\n"
         '{"answer": "...", "supporting_evidence": [{"source_id": 1, "excerpt": "..."}], '
         '"evidence_status": "Explicitly documented|Supported by multiple sources|Inferred from documented information|Conflicting information|Not found / insufficient evidence", '
         '"limitations": ["..."]}'
@@ -300,8 +310,9 @@ def generate_grounded_answer(
     chunks: list[RetrievedChunk],
     query_tags: list[str],
     is_summary: bool = False,
+    history: list[dict[str, str]] | None = None,
 ) -> tuple[dict[str, Any], str]:
-    """Generate a structured, citation-grounded answer using Gemini, Ollama, or Local Extractive mode."""
+    """Generate an adaptive, citation-grounded answer using Gemini, OpenAI/ChatGPT/Groq, Ollama, or Local mode."""
     settings = get_settings()
     provider, model_name = active_llm_info()
     context_block = _build_context_block(chunks)
@@ -319,7 +330,15 @@ def generate_grounded_answer(
             f"{provider}:{model_name}",
         )
 
-    user_prompt = f"QUESTION:\n{question}\n\nRETRIEVED SOURCES:\n{context_block}\n\nRespond strictly in JSON."
+    history_block = ""
+    if history:
+        turns = [f"{m['role'].upper()}: {m['content'][:400]}" for m in history[-6:]]
+        history_block = "RECENT CONVERSATION:\n" + "\n".join(turns) + "\n\n"
+
+    user_prompt = (
+        f"{history_block}QUESTION (follow the user's requested format, length, and tone exactly):\n{question}\n\n"
+        f"RETRIEVED SOURCES:\n{context_block}\n\nRespond strictly in JSON."
+    )
 
     if provider == "gemini":
         try:
@@ -328,7 +347,7 @@ def generate_grounded_answer(
                 "system_instruction": {"parts": [{"text": _system_prompt()}]},
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
                 "generationConfig": {
-                    "temperature": 0.1,
+                    "temperature": 0.25,
                     "responseMimeType": "application/json",
                 },
             }
@@ -341,6 +360,32 @@ def generate_grounded_answer(
                 return parsed, f"gemini:{model_name}"
         except Exception as exc:
             logger.warning("Gemini generation failed, falling back to local extractive: %s", exc)
+
+    if provider == "openai":
+        try:
+            url = f"{settings.OPENAI_BASE_URL.rstrip('/')}/chat/completions"
+            payload = {
+                "model": model_name,
+                "messages": [
+                    {"role": "system", "content": _system_prompt()},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0.25,
+                "response_format": {"type": "json_object"},
+            }
+            with httpx.Client(timeout=45.0) as client:
+                resp = client.post(
+                    url,
+                    headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
+                    json=payload,
+                )
+                resp.raise_for_status()
+                text_out = resp.json()["choices"][0]["message"]["content"]
+            parsed = _extract_json_obj(text_out)
+            if parsed:
+                return parsed, f"openai:{model_name}"
+        except Exception as exc:
+            logger.warning("OpenAI/compatible generation failed, falling back to local extractive: %s", exc)
 
     if provider == "ollama":
         try:

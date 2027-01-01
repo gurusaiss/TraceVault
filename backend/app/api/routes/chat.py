@@ -48,11 +48,21 @@ def ask(
     db.add(user_msg)
     db.flush()
 
+    prior = (
+        db.query(Message)
+        .filter(Message.conversation_id == conv.id, Message.id != user_msg.id)
+        .order_by(Message.created_at.desc())
+        .limit(6)
+        .all()
+    )
+    history = [{"role": m.role, "content": m.content} for m in reversed(prior)]
+
     structured = answer_question(
         db=db,
         question=payload.question.strip(),
         top_k=payload.top_k,
         filters=payload.filters,
+        history=history,
     )
 
     assistant_msg = Message(
