@@ -174,7 +174,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({ citation, onClos
               viewTab === 'text' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Extracted & Highlight
+            Text & Highlight
           </button>
           <button
             onClick={() => setViewTab('tables')}
@@ -228,8 +228,8 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({ citation, onClos
 
       {/* Cited Snippet Banner */}
       <div className="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200 text-xs">
-        <div className="font-semibold text-amber-900 mb-0.5">Cited Source Evidence [Source {citation.citation_id}]</div>
-        <p className="text-amber-950/90 line-clamp-3 font-mono text-[11px] leading-relaxed">{citation.snippet}</p>
+        <div className="font-semibold text-amber-900 mb-0.5">Matched Quote (Source {citation.citation_id})</div>
+        <p className="text-amber-950/90 line-clamp-3 text-xs leading-relaxed">{citation.snippet}</p>
       </div>
 
       {/* Content */}

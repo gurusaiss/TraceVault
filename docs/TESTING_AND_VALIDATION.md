@@ -6,7 +6,7 @@ Executed against a live `uvicorn` HTTP server with an isolated SQLite + FTS5 dat
 
 ```text
 python -m pytest tests/test_platform_e2e.py -v
-9 passed, 9 warnings in 10.45s
+12 passed, 9 warnings in 26.73s
 ```
 
 | Test | What Was Verified | Result |
@@ -20,6 +20,9 @@ python -m pytest tests/test_platform_e2e.py -v
 | `test_document_reprocess_and_delete` | Incremental reprocess increments `processing_version`; delete removes doc & returns `404` | **PASS** |
 | `test_scanned_pdf_ocr_extraction` | Image-only PDF (zero text layer) triggers selective Tesseract OCR (`ocr_used=True`, `ocr_pages_count=1`) and extracts engineering content | **PASS** |
 | `test_corrupted_office_fails_gracefully` | Corrupted `.docx` (valid ZIP header, corrupt XML body) is marked `failed` with error message while server stays healthy | **PASS** |
+| `test_summary_intent_explain_pdf_in_brief` | `"Explain the PDF in brief"` retrieves Scope/key sections (skipping RTI/cover boilerplate) and returns grounded overview with citations | **PASS** |
+| `test_off_topic_and_emotional_guardrail_blocks_pre_llm` | Blocks `"I love you"`, marriage proposals, jokes, casual chat, weather, and love letters pre-LLM (`0` AI credits spent) | **PASS** |
+| `test_extracted_figures_serve_browser_safe_png` | All extracted PDF images convert to valid RGB `image/png` streams verifiable by browsers | **PASS** |
 
 ## RAG Benchmark Results (`tests/benchmark_rag.py`)
 

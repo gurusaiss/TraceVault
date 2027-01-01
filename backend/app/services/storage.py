@@ -100,6 +100,11 @@ def validate_upload(filename: str, content_type: str | None, data: bytes) -> Tup
     safe_name = sanitize_filename(filename)
     ext = Path(safe_name).suffix.lower()
 
+    if ext in {".doc", ".xls", ".ppt"}:
+        raise FileValidationError(
+            f"Old Office format '{ext}' is not supported directly. Please save it as '{ext}x' and upload again."
+        )
+
     if ext not in ALLOWED_EXTENSIONS:
         raise FileValidationError(
             f"Unsupported file type '{ext}'. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS.keys()))}"
