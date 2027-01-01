@@ -273,8 +273,18 @@ export const AssistantPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Answer */}
-                  <div className="text-[15px] text-slate-800 whitespace-pre-wrap leading-relaxed">{m.content}</div>
+                  {/* Answer (render **bold** cleanly with zero raw asterisks) */}
+                  <div className="text-[15px] text-slate-800 whitespace-pre-wrap leading-relaxed">
+                    {m.content.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
+                      part.startsWith('**') && part.endsWith('**') ? (
+                        <strong key={idx} className="font-semibold text-slate-900">
+                          {part.slice(2, -2)}
+                        </strong>
+                      ) : (
+                        <React.Fragment key={idx}>{part}</React.Fragment>
+                      )
+                    )}
+                  </div>
 
                   {/* Conflicts */}
                   {m.structured?.conflicts_detected && m.structured.conflicts_detected.length > 0 && (

@@ -275,6 +275,10 @@ _BOILERPLATE_HINTS = (
     "parliament of india",
     "public authorities",
     "this page intentionally left blank",
+    "blank page protected by copyright",
+    "protected by copyright",
+    "attached publication",
+    "and whereas",
     "copyright notice",
 )
 

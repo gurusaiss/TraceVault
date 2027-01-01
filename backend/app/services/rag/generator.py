@@ -60,44 +60,78 @@ _BOILERPLATE_LINES = (
     "parliament of india",
     "public authorities",
     "transparency and accountability",
+    "blank page protected by copyright",
+    "protected by copyright",
+    "attached publication",
+    "and whereas",
 )
 
 
+def _clean_chunk_text(raw: str) -> str:
+    """Collapse PDF hard line-breaks into clean readable prose while keeping sentences intact."""
+    # Join hyphenated line wraps like 'refrac-\ntory' -> 'refractory'
+    text = re.sub(r"-\s*\n\s*", "", raw)
+    # Collapse all newlines/tabs/multiple spaces into single spaces
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
 def _extractive_summarize(chunks: list[RetrievedChunk]) -> dict[str, Any]:
-    """Build a crisp, grounded brief overview directly from representative document chunks."""
+    """Build a crisp, readable grounded summary from complete sentences of representative pages."""
     selected: list[tuple[str, int, RetrievedChunk]] = []
     seen_norm: set[str] = set()
 
     for idx, c in enumerate(chunks, start=1):
-        raw_lines = [ln.strip() for ln in _SENT_SPLIT_RE.split(c.content) if len(ln.strip()) >= 20]
-        # Skip boilerplate legal disclosure lines
-        for ln in raw_lines:
-            low = ln.lower()
-            if ln.startswith("| ---") or ln.startswith("|---"):
-                continue
+        prose = _clean_chunk_text(c.content)
+        if not prose or any(b in prose.lower() for b in _BOILERPLATE_LINES):
+            continue
+        # Split on REAL sentence boundaries only (not PDF line breaks!)
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", prose) if len(s.strip()) >= 35]
+        if not sentences and len(prose) >= 35:
+            sentences = [prose[:320]]
+
+        picked_for_chunk = False
+        for sent in sentences:
+            low = sent.lower()
             if any(b in low for b in _BOILERPLATE_LINES):
                 continue
-            cleaned = re.sub(r"\s+", " ", ln).strip()
-            if len(cleaned) < 25:
+            if sent.startswith("| ---") or sent.startswith("|---"):
                 continue
-            key = re.sub(r"\W+", "", cleaned.lower())[:70]
+            # Skip broken mid-word fragments (e.g. 'ssified into three grades') or ALL-CAPS headers alone
+            if sent[0].islower():
+                continue
+            letters = [ch for ch in sent if ch.isalpha()]
+            if letters and sum(1 for ch in letters if ch.isupper()) / len(letters) > 0.85 and len(sent) < 70:
+                continue
+
+            key = re.sub(r"\W+", "", low)[:70]
             if key in seen_norm:
                 continue
             seen_norm.add(key)
-            selected.append((cleaned[:320], idx, c))
-            break  # One strongest sentence per chunk for clean diverse overview
+            selected.append((sent[:320], idx, c))
+            picked_for_chunk = True
+            break
+
+        if not picked_for_chunk and len(prose) >= 40 and not prose[0].islower():
+            # Fallback to the clean opening prose slice of this chunk
+            snippet = prose[:260].rsplit(" ", 1)[0]
+            key = re.sub(r"\W+", "", snippet.lower())[:70]
+            if key not in seen_norm and not any(b in snippet.lower() for b in _BOILERPLATE_LINES):
+                seen_norm.add(key)
+                selected.append((snippet, idx, c))
+
         if len(selected) >= 6:
             break
 
     if not selected:
         top = chunks[0]
-        selected.append((re.sub(r"\s+", " ", top.content[:320]).strip(), 1, top))
+        clean_top = _clean_chunk_text(top.content)[:300]
+        selected.append((clean_top, 1, top))
 
     distinct_docs = {ch.document_id for _, _, ch in selected}
     doc_names = sorted({ch.filename for _, _, ch in selected})
-    heading_line = (
-        f"Here is a brief overview based on {', '.join(doc_names[:3])}:\n\n"
-    )
+    heading_line = f"Here is a brief overview based on {', '.join(doc_names[:3])}:\n\n"
+
     bullets = []
     for sent, src_idx, ch in selected:
         loc_label = f"Page {ch.page_number}"
@@ -105,15 +139,14 @@ def _extractive_summarize(chunks: list[RetrievedChunk]) -> dict[str, Any]:
             loc_label = f"Sheet {ch.sheet_name}"
         elif ch.slide_number is not None:
             loc_label = f"Slide {ch.slide_number}"
-        sec_part = f" ({ch.section_heading[:48]})" if ch.section_heading and len(ch.section_heading) < 60 else ""
-        bullets.append(f"- **{loc_label}{sec_part}:** {sent} [Source {src_idx}]")
+        bullets.append(f"• {loc_label}: {sent} [Source {src_idx}]")
 
     return {
         "answer": heading_line + "\n".join(bullets),
         "supporting_evidence": [{"source_id": src_idx, "excerpt": sent} for sent, src_idx, _ in selected],
         "evidence_status": "Supported by multiple sources" if len(distinct_docs) > 1 else "Explicitly documented",
         "limitations": [
-            "Summary is extracted directly from key sections of your uploaded file(s). Click any source below to read the full page."
+            "Summary is generated verbatim from key sections of your file(s). Add GEMINI_API_KEY in server settings for natural essay-style answers."
         ],
     }
 
