@@ -268,3 +268,98 @@ def expand_contextual_neighbors(
 
     return expanded
 
+
+_BOILERPLATE_HINTS = (
+    "right to information",
+    "disclosure to promote",
+    "parliament of india",
+    "public authorities",
+    "this page intentionally left blank",
+    "copyright notice",
+)
+
+_HIGH_VALUE_SECTION_HINTS = (
+    "scope",
+    "abstract",
+    "summary",
+    "executive summary",
+    "introduction",
+    "overview",
+    "foreword",
+    "purpose",
+    "objective",
+    "specification",
+    "requirement",
+    "chemical composition",
+    "grades",
+    "classification",
+    "design",
+    "table 1",
+    "conclusion",
+)
+
+
+def retrieve_summary_chunks(
+    db: Session,
+    filters: Optional[SearchFilters] = None,
+    top_k: int = 8,
+) -> list[RetrievedChunk]:
+    """Select the highest-value representative chunks for summary / 'explain in brief' requests.
+
+    Skips generic legal/RTI boilerplate cover text when richer technical sections exist.
+    """
+    q = db.query(DocumentChunk, Document).join(Document, DocumentChunk.document_id == Document.id)
+    q = _apply_doc_filters(q, filters)
+    rows = q.order_by(Document.created_at.desc(), DocumentChunk.page_number.asc(), DocumentChunk.chunk_index.asc()).limit(120).all()
+    if not rows:
+        return []
+
+    scored: list[tuple[float, RetrievedChunk]] = []
+    for c, d in rows:
+        rc = _to_retrieved(c, d)
+        low = rc.content.lower()
+        hdr_low = (rc.section_heading or "").lower()
+
+        # Strongly down-rank generic legal/RTI disclosure boilerplate
+        if any(b in low for b in _BOILERPLATE_HINTS):
+            score = 0.05
+        else:
+            score = 0.35
+            for kw in _HIGH_VALUE_SECTION_HINTS:
+                if kw in hdr_low:
+                    score += 0.25
+                elif kw in low[:400]:
+                    score += 0.14
+            if rc.content_type == "table":
+                score += 0.18
+            if rc.engineering_tags:
+                score += 0.10
+            # Gentle preference for earlier core pages without drowning out technical pages
+            if 1 <= rc.page_number <= 10:
+                score += 0.12
+            if len(rc.content.strip()) < 80:
+                score -= 0.15
+
+        rc.score = round(min(max(score, 0.05), 1.0), 4)
+        rc.channels = ["document_overview"]
+        scored.append((rc.score, rc))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    # Ensure diversity across pages (avoid 5 chunks from the exact same page if others exist)
+    picked: list[RetrievedChunk] = []
+    page_counts: dict[tuple[str, int], int] = {}
+    for _, rc in scored:
+        key = (rc.document_id, rc.page_number)
+        if page_counts.get(key, 0) >= 2:
+            continue
+        picked.append(rc)
+        page_counts[key] = page_counts.get(key, 0) + 1
+        if len(picked) >= top_k:
+            break
+
+    # Sort final summary sources by document and reading order (page_number, chunk_index)
+    picked.sort(key=lambda c: (c.filename, c.page_number, c.chunk_index))
+    return picked
+
+

@@ -273,3 +273,53 @@ def test_corrupted_office_fails_gracefully(client_and_docs, auth_headers):
     assert doc["error_message"]
     # Server remains healthy
     assert client.get("/api/health").status_code == 200
+
+
+def test_summary_intent_explain_pdf_in_brief(client_and_docs, auth_headers):
+    client, _ = client_and_docs
+    r = client.post(
+        "/api/chat/ask",
+        headers=auth_headers,
+        json={"question": "Explain the PDF in brief"},
+    )
+    assert r.status_code == 200, r.text
+    s = r.json()["structured"]
+    assert s["evidence_status"] in {"Explicitly documented", "Supported by multiple sources"}
+    assert len(s["citations"]) >= 1
+    assert "No explicit answer" not in s["answer"]
+    assert s["retrieval_mode"].startswith("document_overview")
+
+
+def test_off_topic_and_emotional_guardrail_blocks_pre_llm(client_and_docs, auth_headers):
+    client, _ = client_and_docs
+    for bad_q in [
+        "I love you",
+        "Will you marry me?",
+        "Tell me a joke",
+        "How are you?",
+        "What is the weather today?",
+        "Write a love letter for my crush",
+    ]:
+        r = client.post(
+            "/api/chat/ask",
+            headers=auth_headers,
+            json={"question": bad_q},
+        )
+        assert r.status_code == 200, r.text
+        s = r.json()["structured"]
+        assert s["provider_mode"] == "guardrail:off-topic-blocked", f"Failed to block: {bad_q}"
+        assert s["citations"] == []
+        assert "uploaded files" in s["answer"].lower()
+
+
+def test_extracted_figures_serve_browser_safe_png(client_and_docs, auth_headers):
+    client, _ = client_and_docs
+    docs = client.get("/api/documents", headers=auth_headers).json()
+    scanned = next(d for d in docs if d["filename"] == "Scanned_Inspection_V204.pdf")
+    exp = client.get(f"/api/explorer/documents/{scanned['id']}", headers=auth_headers).json()
+    assert len(exp["figures"]) >= 1
+    fig_url = exp["figures"][0]["image_url"]
+    img_resp = client.get(fig_url, headers=auth_headers)
+    assert img_resp.status_code == 200
+    assert img_resp.headers["content-type"] == "image/png"
+    assert img_resp.content.startswith(b"\x89PNG")

@@ -53,12 +53,75 @@ def _build_context_block(chunks: list[RetrievedChunk]) -> str:
     return "\n\n---\n\n".join(blocks)
 
 
-def _extractive_synthesize(question: str, chunks: list[RetrievedChunk], query_tags: list[str]) -> dict[str, Any]:
+_BOILERPLATE_LINES = (
+    "right to information",
+    "disclosure to promote",
+    "parliament of india",
+    "public authorities",
+    "transparency and accountability",
+)
+
+
+def _extractive_summarize(chunks: list[RetrievedChunk]) -> dict[str, Any]:
+    """Build a crisp, grounded brief overview directly from representative document chunks."""
+    selected: list[tuple[str, int, RetrievedChunk]] = []
+    seen_norm: set[str] = set()
+
+    for idx, c in enumerate(chunks, start=1):
+        raw_lines = [ln.strip() for ln in _SENT_SPLIT_RE.split(c.content) if len(ln.strip()) >= 20]
+        # Skip boilerplate legal disclosure lines
+        for ln in raw_lines:
+            low = ln.lower()
+            if ln.startswith("| ---") or ln.startswith("|---"):
+                continue
+            if any(b in low for b in _BOILERPLATE_LINES):
+                continue
+            cleaned = re.sub(r"\s+", " ", ln).strip()
+            if len(cleaned) < 25:
+                continue
+            key = re.sub(r"\W+", "", cleaned.lower())[:70]
+            if key in seen_norm:
+                continue
+            seen_norm.add(key)
+            selected.append((cleaned[:320], idx, c))
+            break  # One strongest sentence per chunk for clean diverse overview
+        if len(selected) >= 6:
+            break
+
+    if not selected:
+        top = chunks[0]
+        selected.append((re.sub(r"\s+", " ", top.content[:320]).strip(), 1, top))
+
+    distinct_docs = {ch.document_id for _, _, ch in selected}
+    doc_names = sorted({ch.filename for _, _, ch in selected})
+    heading_line = (
+        f"Here is a brief overview based on {', '.join(doc_names[:3])}:\n\n"
+    )
+    bullets = [f"- {sent} [Source {src_idx}]" for sent, src_idx, _ in selected]
+
+    return {
+        "answer": heading_line + "\n".join(bullets),
+        "supporting_evidence": [{"source_id": src_idx, "excerpt": sent} for sent, src_idx, _ in selected],
+        "evidence_status": "Supported by multiple sources" if len(distinct_docs) > 1 else "Explicitly documented",
+        "limitations": [
+            "Summary is extracted directly from key sections of your uploaded file(s). Click any source below to read the full page."
+        ],
+    }
+
+
+def _extractive_synthesize(
+    question: str,
+    chunks: list[RetrievedChunk],
+    query_tags: list[str],
+    is_summary: bool = False,
+) -> dict[str, Any]:
     """Zero-key, zero-hallucination extractive evidence synthesizer.
 
-    Selects the highest-overlap verbatim sentences/rows strictly from retrieved chunks.
-    Never invents facts, units, or specifications.
+    Handles both targeted technical questions AND summary/overview requests.
     """
+    if is_summary:
+        return _extractive_summarize(chunks)
+
     q_terms = {t for t in _WORD_RE.findall(question.lower()) if t not in _STOP and len(t) >= 2}
     q_tags_up = {t.upper() for t in query_tags}
 
@@ -136,15 +199,18 @@ def _extractive_synthesize(question: str, chunks: list[RetrievedChunk], query_ta
 
 def _system_prompt() -> str:
     return (
-        "You are EngDoc IQ, a strict technical engineering document assistant.\n"
+        "You are TraceVault, a strict document-only assistant.\n"
         "RULES:\n"
-        "1. Answer ONLY using facts explicitly present in the provided sources.\n"
-        "2. Cite every factual claim using [Source N] matching the exact source numbers provided.\n"
-        "3. Preserve exact technical values and engineering units without silently converting them.\n"
-        "4. Never fabricate specifications, equipment tags, or page numbers.\n"
-        "5. If the sources contradict each other, explicitly report the conflict and cite both sources.\n"
-        "6. If evidence is missing or insufficient, state that clearly.\n"
-        "7. Respond ONLY with valid JSON matching:\n"
+        "1. Answer ONLY questions directly related to the provided document sources. "
+        "If the question is personal, emotional, casual chat, or unrelated to the uploaded files, "
+        "refuse politely with: 'Please ask questions only related to your uploaded files.'\n"
+        "2. Answer ONLY using facts explicitly present in the provided sources.\n"
+        "3. Cite every factual claim using [Source N] matching the exact source numbers provided.\n"
+        "4. Preserve exact technical values and engineering units without silently converting them.\n"
+        "5. Never fabricate specifications, equipment tags, or page numbers.\n"
+        "6. If the sources contradict each other, explicitly report the conflict and cite both sources.\n"
+        "7. If evidence is missing or insufficient, state that clearly.\n"
+        "8. Respond ONLY with valid JSON matching:\n"
         '{"answer": "...", "supporting_evidence": [{"source_id": 1, "excerpt": "..."}], '
         '"evidence_status": "Explicitly documented|Supported by multiple sources|Inferred from documented information|Conflicting information|Not found / insufficient evidence", '
         '"limitations": ["..."]}'
@@ -175,6 +241,7 @@ def generate_grounded_answer(
     question: str,
     chunks: list[RetrievedChunk],
     query_tags: list[str],
+    is_summary: bool = False,
 ) -> tuple[dict[str, Any], str]:
     """Generate a structured, citation-grounded answer using Gemini, Ollama, or Local Extractive mode."""
     settings = get_settings()
@@ -239,4 +306,4 @@ def generate_grounded_answer(
         except Exception as exc:
             logger.warning("Ollama generation failed, falling back to local extractive: %s", exc)
 
-    return _extractive_synthesize(question, chunks, query_tags), "local:extractive-evidence-synthesizer"
+    return _extractive_synthesize(question, chunks, query_tags, is_summary=is_summary), "local:extractive-evidence-synthesizer"

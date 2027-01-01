@@ -24,6 +24,40 @@ settings = get_settings()
 _HEADING_NUM_RE = re.compile(r"^\s*\d+(?:\.\d+){0,3}\s+[A-Z][^\n]{2,100}$")
 
 
+def _extract_image_as_png(doc: fitz.Document, xref: int) -> tuple[bytes, int, int] | None:
+    """Extract any PDF image xref (including JPX, JBIG2, CMYK, CCITT) and convert to browser-safe RGB PNG."""
+    try:
+        pix = fitz.Pixmap(doc, xref)
+        # Convert non-RGB/Gray colorspaces (e.g. CMYK, ICC, Separation) to standard RGB
+        if pix.n - pix.alpha > 3:
+            pix = fitz.Pixmap(fitz.csRGB, pix)
+        elif pix.alpha:
+            pix = fitz.Pixmap(fitz.csRGB, pix)
+        w, h = pix.width, pix.height
+        if w < 80 or h < 60:
+            return None
+        return pix.tobytes("png"), w, h
+    except Exception:
+        # Fallback via extract_image + Pillow conversion
+        try:
+            import io
+            from PIL import Image
+
+            base_img = doc.extract_image(xref)
+            raw = base_img.get("image")
+            if not raw:
+                return None
+            with Image.open(io.BytesIO(raw)) as im:
+                if im.width < 80 or im.height < 60:
+                    return None
+                rgb = im.convert("RGB")
+                buf = io.BytesIO()
+                rgb.save(buf, format="PNG")
+                return buf.getvalue(), rgb.width, rgb.height
+        except Exception:
+            return None
+
+
 def _detect_heading_from_blocks(page: fitz.Page) -> Optional[str]:
     """Identify the most prominent heading on a page using font-size heuristics."""
     try:
@@ -145,25 +179,27 @@ def parse_pdf(
                 except Exception as exc:
                     logger.debug("Could not render page %s preview: %s", page_num, exc)
 
-            # Extract embedded large raster images (limit per page for speed)
-            if not is_scanned and len(result.figures) < 60:
-                for img_info in page.get_images(full=True)[:4]:
+            # Extract embedded raster images and convert ALL to browser-safe PNG
+            if not is_scanned and len(result.figures) < 100:
+                seen_xrefs: set[int] = set()
+                for img_info in page.get_images(full=True)[:8]:
                     try:
                         xref = img_info[0]
-                        base_img = doc.extract_image(xref)
-                        w = int(base_img.get("width", 0))
-                        h = int(base_img.get("height", 0))
-                        if w < 180 or h < 120:
-                            continue  # skip tiny icons/logos
-                        img_ext = f".{base_img.get('ext', 'png').lower()}"
+                        if xref in seen_xrefs:
+                            continue
+                        seen_xrefs.add(xref)
+                        converted = _extract_image_as_png(doc, xref)
+                        if not converted:
+                            continue
+                        png_bytes, w, h = converted
                         fig_counter += 1
                         result.figures.append(
                             ExtractedFigure(
                                 page_number=page_num,
                                 figure_ref=f"FIG-{fig_counter:03d}",
-                                image_bytes=base_img["image"],
-                                ext=img_ext,
-                                mime_type=f"image/{img_ext.lstrip('.')}",
+                                image_bytes=png_bytes,
+                                ext=".png",
+                                mime_type="image/png",
                                 width=w,
                                 height=h,
                                 caption=f"Embedded figure on page {page_num}",
