@@ -184,8 +184,30 @@ export const ExplorerPage: React.FC<{ initialDocId?: string | null }> = ({ initi
               ) : (
                 data.figures.map((f) => (
                   <div key={f.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                    <div className="p-3 bg-slate-100 flex items-center justify-center max-h-72 overflow-hidden">
-                      <img src={authFileUrl(f.image_url)} alt={f.caption || f.figure_ref} className="max-h-64 object-contain rounded" />
+                    <div className="p-3 bg-slate-100 flex items-center justify-center min-h-[160px] max-h-80 overflow-hidden">
+                      <a
+                        href={authFileUrl(f.image_url)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-center w-full"
+                        title="Click to open full size"
+                      >
+                        <img
+                          src={authFileUrl(f.image_url)}
+                          alt={f.caption || f.figure_ref}
+                          className="max-h-72 object-contain rounded bg-white shadow-sm"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            img.style.display = 'none';
+                            if (img.parentElement && !img.parentElement.querySelector('.img-fallback')) {
+                              const div = document.createElement('div');
+                              div.className = 'img-fallback text-xs text-slate-500 p-4 text-center';
+                              div.textContent = 'Preview unavailable for this image format. Re-read the file in Documents to regenerate PNG previews.';
+                              img.parentElement.appendChild(div);
+                            }
+                          }}
+                        />
+                      </a>
                     </div>
                     <div className="p-4 space-y-1.5">
                       <div className="text-sm font-semibold text-slate-900">Page {f.page_number}</div>
