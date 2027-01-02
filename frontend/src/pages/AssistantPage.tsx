@@ -258,6 +258,31 @@ export const AssistantPage: React.FC = () => {
                     <div className="flex items-center gap-2 flex-wrap">
                       <ShieldCheck className="w-4 h-4 text-emerald-600" />
                       {m.evidence_status && <Badge label={m.evidence_status} />}
+                      {m.structured?.provider_mode && (
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded-full border font-medium ${
+                            m.structured.provider_mode.startsWith('groq:') ||
+                            m.structured.provider_mode.startsWith('gemini:') ||
+                            m.structured.provider_mode.startsWith('openai:')
+                              ? 'bg-violet-50 text-violet-700 border-violet-200'
+                              : m.structured.provider_mode.includes('error')
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {m.structured.provider_mode.startsWith('groq:')
+                            ? 'Smart AI · Groq'
+                            : m.structured.provider_mode.startsWith('gemini:')
+                            ? 'Smart AI · Gemini'
+                            : m.structured.provider_mode.startsWith('openai:')
+                            ? 'Smart AI · OpenAI'
+                            : m.structured.provider_mode === 'local:fallback-after-llm-error'
+                            ? 'AI Error → Exact Quote'
+                            : m.structured.provider_mode.startsWith('guardrail:')
+                            ? 'Auto-Blocked'
+                            : 'Exact Quote Mode'}
+                        </span>
+                      )}
                       {m.structured?.query_tags_detected && m.structured.query_tags_detected.length > 0 && (
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {m.structured.query_tags_detected.map((t) => (

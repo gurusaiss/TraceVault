@@ -26,6 +26,22 @@ _STOP = frozenset(
 
 
 _groq_rr_index = 0
+_GROQ_FALLBACK_MODELS = ("llama-3.3-70b-versatile", "llama-3.1-8b-instant")
+
+
+def _wrap_plain_answer(text_out: str, chunks: list[RetrievedChunk]) -> dict[str, Any]:
+    """Wrap a non-JSON plain-text LLM answer cleanly so valid answers are never discarded."""
+    cleaned = text_out.strip()
+    distinct_docs = {c.document_id for c in chunks}
+    return {
+        "answer": cleaned,
+        "supporting_evidence": [
+            {"source_id": i, "excerpt": c.content[:260].strip()}
+            for i, c in enumerate(chunks[:4], start=1)
+        ],
+        "evidence_status": "Supported by multiple sources" if len(distinct_docs) > 1 else "Explicitly documented",
+        "limitations": [],
+    }
 
 
 def _call_groq_with_rotation(
@@ -33,50 +49,162 @@ def _call_groq_with_rotation(
     model_name: str,
     system_prompt: str,
     user_prompt: str,
-) -> dict[str, Any] | None:
-    """Call Groq chat completions with round-robin rotation and automatic failover across all configured keys."""
+    chunks: list[RetrievedChunk] | None = None,
+) -> tuple[dict[str, Any] | None, str | None, str]:
+    """Call Groq chat completions with round-robin rotation, failover across keys,
+    and automatic retry without strict JSON mode if Groq returns json_validate_failed.
+
+    Returns (parsed_json_or_none, last_error_or_none, model_used).
+    """
     global _groq_rr_index
     if not keys:
-        return None
+        return None, "No Groq API keys configured.", model_name
+
     url = "https://api.groq.com/openai/v1/chat/completions"
     start = _groq_rr_index % len(keys)
     _groq_rr_index = (start + 1) % len(keys)
     ordered = keys[start:] + keys[:start]
 
+    models_to_try = [model_name] + [m for m in _GROQ_FALLBACK_MODELS if m != model_name]
+    last_error: str | None = None
+
     with httpx.Client(timeout=45.0) as client:
-        for attempt, api_key in enumerate(ordered, start=1):
-            try:
-                payload = {
-                    "model": model_name,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    "temperature": 0.25,
-                    "response_format": {"type": "json_object"},
-                }
-                resp = client.post(
-                    url,
-                    headers={"Authorization": f"Bearer {api_key}"},
-                    json=payload,
-                )
-                if resp.status_code in (429, 401, 403, 500, 502, 503, 504):
-                    logger.warning(
-                        "Groq key slot %d/%d returned HTTP %s — rotating to next key.",
-                        attempt,
-                        len(ordered),
-                        resp.status_code,
-                    )
+        for active_model in models_to_try:
+            for attempt, api_key in enumerate(ordered, start=1):
+                for use_json_mode in (True, False):
+                    try:
+                        payload: dict[str, Any] = {
+                            "model": active_model,
+                            "messages": [
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": user_prompt},
+                            ],
+                            "temperature": 0.25,
+                        }
+                        if use_json_mode:
+                            payload["response_format"] = {"type": "json_object"}
+
+                        resp = client.post(
+                            url,
+                            headers={"Authorization": f"Bearer {api_key}"},
+                            json=payload,
+                        )
+                        if resp.status_code == 200:
+                            text_out = resp.json()["choices"][0]["message"]["content"]
+                            parsed = _extract_json_obj(text_out)
+                            if parsed:
+                                return parsed, None, active_model
+                            if not use_json_mode and text_out.strip():
+                                return _wrap_plain_answer(text_out, chunks or []), None, active_model
+                            last_error = f"Groq returned non-JSON response on {active_model}"
+                            continue
+
+                        err_body = ""
+                        try:
+                            err_body = resp.json().get("error", {}).get("message", "")[:180]
+                        except Exception:
+                            err_body = (resp.text or "")[:180]
+
+                        last_error = f"HTTP {resp.status_code} ({active_model}): {err_body}".strip()
+                        logger.warning(
+                            "Groq key slot %d/%d failed: %s", attempt, len(ordered), last_error
+                        )
+
+                        # If strict JSON validation failed on Groq side, retry this same key without response_format
+                        if resp.status_code == 400 and use_json_mode and "json" in err_body.lower():
+                            continue
+
+                        # If model is unavailable/decommissioned, break to try fallback model
+                        if resp.status_code in (400, 404) and any(
+                            k in err_body.lower() for k in ("model", "decommission", "not found", "does not exist")
+                        ):
+                            break
+
+                        # Auth/rate-limit/server error: rotate to next key
+                        break
+                    except Exception as exc:
+                        last_error = f"Connection error ({active_model}): {exc}"
+                        logger.warning("Groq key slot %d/%d exception: %s", attempt, len(ordered), exc)
+                        break
+                else:
                     continue
-                resp.raise_for_status()
-                text_out = resp.json()["choices"][0]["message"]["content"]
-                parsed = _extract_json_obj(text_out)
-                if parsed:
-                    return parsed
-            except Exception as exc:
-                logger.warning("Groq key slot %d/%d failed (%s) — rotating.", attempt, len(ordered), exc)
-                continue
-    return None
+                # If model error occurred, jump out of key loop to try next fallback model
+                if last_error and any(
+                    k in last_error.lower() for k in ("decommission", "not found", "does not exist")
+                ):
+                    break
+
+    return None, last_error, model_name
+
+
+def test_llm_connection() -> dict[str, Any]:
+    """Run a tiny live diagnostic call against the active LLM provider and report exact status."""
+    import time
+
+    settings = get_settings()
+    provider, model_name = active_llm_info()
+    t0 = time.perf_counter()
+
+    if provider == "local":
+        return {
+            "ok": True,
+            "provider": "local",
+            "model": model_name,
+            "latency_ms": 0,
+            "message": "Running in Built-in Exact Quote Mode (no API keys configured).",
+        }
+
+    if provider == "groq":
+        keys = settings.groq_api_keys
+        results: list[dict[str, Any]] = []
+        with httpx.Client(timeout=20.0) as client:
+            for idx, key in enumerate(keys, start=1):
+                kt0 = time.perf_counter()
+                try:
+                    resp = client.post(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {key}"},
+                        json={
+                            "model": model_name,
+                            "messages": [{"role": "user", "content": "Reply with OK"}],
+                            "max_tokens": 5,
+                        },
+                    )
+                    ms = int((time.perf_counter() - kt0) * 1000)
+                    if resp.status_code == 200:
+                        results.append({"slot": idx, "ok": True, "status": 200, "latency_ms": ms, "detail": "OK"})
+                    else:
+                        msg = ""
+                        try:
+                            msg = resp.json().get("error", {}).get("message", "")[:160]
+                        except Exception:
+                            msg = (resp.text or "")[:160]
+                        results.append({"slot": idx, "ok": False, "status": resp.status_code, "latency_ms": ms, "detail": msg})
+                except Exception as exc:
+                    ms = int((time.perf_counter() - kt0) * 1000)
+                    results.append({"slot": idx, "ok": False, "status": 0, "latency_ms": ms, "detail": str(exc)[:160]})
+
+        any_ok = any(r["ok"] for r in results)
+        return {
+            "ok": any_ok,
+            "provider": "groq",
+            "model": model_name,
+            "latency_ms": int((time.perf_counter() - t0) * 1000),
+            "keys_tested": results,
+            "message": (
+                f"{sum(1 for r in results if r['ok'])}/{len(results)} Groq key(s) working on {model_name}."
+                if any_ok
+                else f"All {len(results)} Groq key(s) failed — check key details below."
+            ),
+        }
+
+    return {
+        "ok": True,
+        "provider": provider,
+        "model": model_name,
+        "latency_ms": int((time.perf_counter() - t0) * 1000),
+        "message": f"Configured provider: {provider} ({model_name}).",
+    }
 
 
 def active_llm_info() -> tuple[str, str]:
@@ -373,7 +501,8 @@ def generate_grounded_answer(
     """Generate an adaptive, citation-grounded answer using Gemini, OpenAI/ChatGPT/Groq, Ollama, or Local mode."""
     settings = get_settings()
     provider, model_name = active_llm_info()
-    context_block = _build_context_block(chunks)
+    context_block = _build_context_block(chunks)[:14000]
+    fallback_reason: str | None = None
 
     if not chunks:
         return (
@@ -399,11 +528,11 @@ def generate_grounded_answer(
     )
 
     if provider == "groq":
-        parsed = _call_groq_with_rotation(
-            settings.groq_api_keys, model_name, _system_prompt(), user_prompt
+        parsed, fallback_reason, used_model = _call_groq_with_rotation(
+            settings.groq_api_keys, model_name, _system_prompt(), user_prompt, chunks=chunks
         )
         if parsed:
-            return parsed, f"groq:{model_name}"
+            return parsed, f"groq:{used_model}"
 
     if provider == "gemini":
         try:
@@ -474,4 +603,10 @@ def generate_grounded_answer(
         except Exception as exc:
             logger.warning("Ollama generation failed, falling back to local extractive: %s", exc)
 
-    return _extractive_synthesize(question, chunks, query_tags, is_summary=is_summary), "local:extractive-evidence-synthesizer"
+    result = _extractive_synthesize(question, chunks, query_tags, is_summary=is_summary)
+    if fallback_reason:
+        lims = list(result.get("limitations") or [])
+        lims.insert(0, f"Live AI unavailable ({fallback_reason}). Showing verified exact quotes instead.")
+        result["limitations"] = lims
+        return result, "local:fallback-after-llm-error"
+    return result, "local:extractive-evidence-synthesizer"

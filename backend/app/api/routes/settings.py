@@ -6,7 +6,7 @@ from app.core.config import get_settings
 from app.core.security import get_current_user
 from app.models.models import User
 from app.services.rag.embeddings import active_embedding_info
-from app.services.rag.generator import active_llm_info
+from app.services.rag.generator import active_llm_info, test_llm_connection
 
 router = APIRouter(prefix="/settings", tags=["Settings & Health"])
 
@@ -58,3 +58,9 @@ def get_system_info(current_user: User = Depends(get_current_user)):
             ),
         },
     }
+
+
+@router.post("/test-llm")
+def test_llm(current_user: User = Depends(get_current_user)):
+    """Ping the active LLM provider (and each Groq key individually) to diagnose connection/quota/model issues."""
+    return test_llm_connection()

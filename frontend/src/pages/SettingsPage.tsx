@@ -5,10 +5,25 @@ import { Badge } from '../components/Badge';
 
 export const SettingsPage: React.FC = () => {
   const [info, setInfo] = useState<any>(null);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<any>(null);
 
   useEffect(() => {
     apiFetch('/settings/info').then(setInfo).catch(() => {});
   }, []);
+
+  const runAiTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await apiFetch('/settings/test-llm', { method: 'POST' });
+      setTestResult(res);
+    } catch (err: any) {
+      setTestResult({ ok: false, message: err.message });
+    } finally {
+      setTesting(false);
+    }
+  };
 
   if (!info) return <div className="p-6 text-base text-slate-500">Loading settings…</div>;
 
@@ -58,6 +73,30 @@ export const SettingsPage: React.FC = () => {
                 ? 'Answers currently quote exact matching lines from your documents. Add GROQ_API_KEY_1, GROQ_API_KEY_2, GROQ_API_KEY_3 in Render Environment for automatic multi-key rotation and ChatGPT-grade answers.'
                 : 'Connected to a live AI model for adaptive, conversational answers grounded strictly in your documents.'}
             </p>
+            <button
+              onClick={runAiTest}
+              disabled={testing}
+              className="mt-2 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-50"
+            >
+              {testing ? 'Testing AI keys…' : 'Test AI Connection'}
+            </button>
+            {testResult && (
+              <div
+                className={`mt-2 p-3 rounded-lg border text-xs space-y-1 ${
+                  testResult.ok
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                }`}
+              >
+                <div className="font-semibold">{testResult.message}</div>
+                {testResult.keys_tested &&
+                  testResult.keys_tested.map((k: any) => (
+                    <div key={k.slot} className="font-mono text-[11px]">
+                      Key {k.slot}: {k.ok ? `OK (${k.latency_ms} ms)` : `FAIL HTTP ${k.status} — ${k.detail}`}
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
 
